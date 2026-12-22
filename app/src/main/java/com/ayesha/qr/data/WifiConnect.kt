@@ -127,7 +127,11 @@ object WifiConnect {
         return Result.Message(if (wifi.isOpen) "Pick \"${wifi.ssid}\" in Wi-Fi settings." else "Password copied. Pick \"${wifi.ssid}\" and paste it.")
     }
 
-    private fun openWifiPanel(context: Context) {
+    /** Whether Wi-Fi is switched on. */
+    fun isOn(context: Context): Boolean =
+        context.applicationContext.getSystemService(WifiManager::class.java)?.isWifiEnabled == true
+
+    fun openWifiPanel(context: Context) {
         val panel = if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_WIFI) else Intent(Settings.ACTION_WIFI_SETTINGS)
         runCatching { context.startActivity(panel.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }

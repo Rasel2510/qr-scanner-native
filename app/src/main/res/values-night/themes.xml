@@ -2,4 +2,12 @@
     <style name="Theme.Qr" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_bg</item>
     </style>
+
+    <!-- Launch screen: the app's QR mark on its dark tile, over the app background. -->
+    <style name="Theme.Qr.Starting" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/window_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/icon_bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Qr</item>
+    </style>
 </resources>

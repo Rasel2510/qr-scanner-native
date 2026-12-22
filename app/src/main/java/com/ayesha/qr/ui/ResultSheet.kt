@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -154,16 +155,35 @@ fun ResultSheet(shown: Shown, onDismiss: () -> Unit) {
                         Actions.toast(context, WifiConnect.afterDialog(context, wifi).text)
                     }
                 }
+                val join = {
+                    val intent = if (Build.VERSION.SDK_INT >= 30) WifiConnect.addNetworkIntent(wifi) else null
+                    val result = when {
+                        intent != null -> runCatching { addNetwork.launch(intent) }
+                            .fold({ WifiConnect.Result.Handed }, { WifiConnect.fallback(context, wifi) })
+                        Build.VERSION.SDK_INT >= 30 -> WifiConnect.fallback(context, wifi)
+                        else -> WifiConnect.connect(context, wifi)
+                    }
+                    if (result is WifiConnect.Result.Message) Actions.toast(context, result.text)
+                }
+                // Android 10+ won't let apps turn Wi-Fi on: with it off, open the Wi-Fi panel and
+                // carry on joining once the user is back with Wi-Fi on.
+                var waitingForWifi by remember { mutableStateOf(false) }
+                LifecycleResumeEffect(waitingForWifi) {
+                    if (waitingForWifi && WifiConnect.isOn(context)) {
+                        waitingForWifi = false
+                        join()
+                    }
+                    onPauseOrDispose { }
+                }
                 Button(
                     onClick = {
-                        val intent = if (Build.VERSION.SDK_INT >= 30) WifiConnect.addNetworkIntent(wifi) else null
-                        val result = when {
-                            intent != null -> runCatching { addNetwork.launch(intent) }
-                                .fold({ WifiConnect.Result.Handed }, { WifiConnect.fallback(context, wifi) })
-                            Build.VERSION.SDK_INT >= 30 -> WifiConnect.fallback(context, wifi)
-                            else -> WifiConnect.connect(context, wifi)
+                        if (Build.VERSION.SDK_INT >= 29 && !WifiConnect.isOn(context)) {
+                            waitingForWifi = true
+                            WifiConnect.openWifiPanel(context)
+                            Actions.toast(context, "Turn on Wi-Fi to join \"${wifi.ssid}\"")
+                        } else {
+                            join()
                         }
-                        if (result is WifiConnect.Result.Message) Actions.toast(context, result.text)
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {
