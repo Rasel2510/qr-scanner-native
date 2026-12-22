@@ -1,6 +1,10 @@
 package com.ayesha.qr.ui
 
+import android.app.Activity
 import android.graphics.Bitmap
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -82,10 +86,10 @@ fun QrType.icon(): ImageVector = when (this) {
 @Composable
 fun TypeBadge(type: QrType, size: Int = 40) {
     Box(
-        Modifier.size(size.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+        Modifier.size(size.dp).background(type.colors().container, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(type.icon(), null, Modifier.size((size * 0.5f).dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        Icon(type.icon(), null, Modifier.size((size * 0.5f).dp), tint = type.colors().content)
     }
 }
 
@@ -140,12 +144,20 @@ fun ResultSheet(shown: Shown, onDismiss: () -> Unit) {
             if (type == QrType.Wifi && wifi != null) {
                 WifiDetails(wifi)
                 Spacer(Modifier.height(20.dp))
+                val addNetwork = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+                    // Saved: Android connects by itself. Cancelled: nothing to do.
+                    if (r.resultCode == Activity.RESULT_OK) Actions.toast(context, "Connecting to \"${wifi.ssid}\"…")
+                }
                 Button(
                     onClick = {
-                        when (val r = WifiConnect.connect(context, wifi)) {
-                            is WifiConnect.Result.Message -> Actions.toast(context, r.text)
-                            WifiConnect.Result.Handed -> Unit
+                        val intent = if (Build.VERSION.SDK_INT >= 30) WifiConnect.addNetworkIntent(wifi) else null
+                        val result = when {
+                            intent != null -> runCatching { addNetwork.launch(intent) }
+                                .fold({ WifiConnect.Result.Handed }, { WifiConnect.fallback(context, wifi) })
+                            Build.VERSION.SDK_INT >= 30 -> WifiConnect.fallback(context, wifi)
+                            else -> WifiConnect.connect(context, wifi)
                         }
+                        if (result is WifiConnect.Result.Message) Actions.toast(context, result.text)
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {

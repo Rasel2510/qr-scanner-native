@@ -22,12 +22,13 @@ enum class Correction(val label: String, val level: ErrorCorrectionLevel) {
     Max("Max 30%", ErrorCorrectionLevel.H),
 }
 
-/** QRCraft's sizes, as the pixel size of the saved or shared image. */
-enum class QrSize(val label: String, val px: Int) {
-    Small("Small", 512),
-    Medium("Med", 768),
-    Large("Large", 1024),
-    XL("XL", 1536),
+/** QRCraft's sizes: the pixel size of the saved or shared image, and its size in the preview. */
+/** [previewDp]: how big the code shows on the Create screen, so the choice is visible as you pick it. */
+enum class QrSize(val label: String, val px: Int, val previewDp: Int) {
+    Small("Small", 512, 130),
+    Medium("Med", 768, 180),
+    Large("Large", 1024, 230),
+    XL("XL", 1536, 280),
 }
 
 object QrCodes {

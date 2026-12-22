@@ -23,25 +23,23 @@ object WifiConnect {
         data class Message(val text: String) : Result
     }
 
+    /** Android 8-10. On Android 11 and later use [addNetworkIntent] instead. */
     fun connect(context: Context, wifi: WifiInfo): Result = try {
-        when {
-            Build.VERSION.SDK_INT >= 30 -> addWithSystemDialog(context, wifi)
-            Build.VERSION.SDK_INT == 29 -> suggest(context, wifi)
-            else -> connectDirectly(context, wifi)
-        }
+        if (Build.VERSION.SDK_INT >= 29) suggest(context, wifi) else connectDirectly(context, wifi)
     } catch (_: Exception) {
         fallback(context, wifi)
     }
 
+    /**
+     * Android 11+: the system "Save this network?" screen, to be launched FOR A RESULT. Started
+     * plainly it has no calling package and closes at once, so nothing happened on Connect.
+     * Null when Android can't take the network (WEP, or a password of the wrong length).
+     */
     @RequiresApi(30)
-    private fun addWithSystemDialog(context: Context, wifi: WifiInfo): Result {
-        val suggestion = suggestion(wifi) ?: return fallback(context, wifi)
-        context.startActivity(
-            Intent(Settings.ACTION_WIFI_ADD_NETWORKS)
-                .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(suggestion))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        return Result.Handed
+    fun addNetworkIntent(wifi: WifiInfo): Intent? {
+        val suggestion = suggestion(wifi) ?: return null
+        return Intent(Settings.ACTION_WIFI_ADD_NETWORKS)
+            .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(suggestion))
     }
 
     @RequiresApi(29)
@@ -53,7 +51,7 @@ object WifiConnect {
             status != WifiManager.STATUS_NETWORK_SUGGESTIONS_ERROR_ADD_DUPLICATE
         ) return fallback(context, wifi)
         openWifiPanel(context)
-        return Result.Message("\"${wifi.ssid}\" saved. Pick it in the Wi-Fi list to join.")
+        return Result.Message("\"${wifi.ssid}\" saved. Android joins it when it's in range.")
     }
 
     /** Null when Android can't take it as a suggestion (WEP, or a password of the wrong length). */
@@ -97,7 +95,7 @@ object WifiConnect {
     }
 
     /** What Android won't do for us: the password goes on the clipboard and Wi-Fi settings open. */
-    private fun fallback(context: Context, wifi: WifiInfo): Result {
+    fun fallback(context: Context, wifi: WifiInfo): Result {
         if (!wifi.isOpen) Actions.copy(context, wifi.password, label = "Wi-Fi password")
         openWifiSettings(context)
         return Result.Message(if (wifi.isOpen) "Pick \"${wifi.ssid}\" in Wi-Fi settings." else "Password copied. Pick \"${wifi.ssid}\" and paste it.")

@@ -32,9 +32,10 @@ object Actions {
     /** The primary action for a scanned code: open the link, write the email, dial the number. */
     fun openContent(context: Context, content: String) {
         when (QrType.detect(content)) {
-            QrType.Url -> open(context, Uri.parse(content.trim()))
-            QrType.Email -> open(context, Uri.parse(content.trim()), Intent.ACTION_SENDTO)
-            QrType.Phone -> open(context, Uri.parse(content.trim()), Intent.ACTION_DIAL)
+            // normalizeScheme: "HTTPS://", "MAILTO:" and "TEL:" (common in QR codes) match no app as written.
+            QrType.Url -> open(context, Uri.parse(content.trim()).normalizeScheme())
+            QrType.Email -> open(context, Uri.parse(content.trim()).normalizeScheme(), Intent.ACTION_SENDTO)
+            QrType.Phone -> open(context, Uri.parse(content.trim()).normalizeScheme(), Intent.ACTION_DIAL)
             else -> open(context, Uri.parse("https://www.google.com/search?q=" + Uri.encode(content)))
         }
     }
@@ -75,7 +76,11 @@ object Actions {
                 }
                 val resolver = context.contentResolver
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                val written = resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } == true
+                if (!written) {
+                    resolver.delete(uri, null, null)
+                    return@runCatching false
+                }
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)

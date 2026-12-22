@@ -1,6 +1,7 @@
 package com.ayesha.qr.scan
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -39,7 +40,12 @@ import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.NoPhotography
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -65,15 +71,19 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ayesha.qr.data.Actions
 import com.ayesha.qr.data.HistoryRepository
+import com.ayesha.qr.data.ScanView
 import com.ayesha.qr.qr.QrCodes
 import com.ayesha.qr.ui.Shown
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +104,11 @@ fun ScanScreen(history: HistoryRepository, scanning: Boolean, onResult: (Shown) 
         asked = true
     }
     LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
+    // Granted in the system settings meanwhile: the app isn't restarted for that, so look again.
+    LifecycleResumeEffect(Unit) {
+        granted = hasCamera(context)
+        onPauseOrDispose { }
+    }
 
     fun found(text: String) {
         tick(context)
@@ -109,22 +124,54 @@ fun ScanScreen(history: HistoryRepository, scanning: Boolean, onResult: (Shown) 
         }
     }
     var torch by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf(ScanView.load(context)) }
+    var menu by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // Cutout only: a solid screen in the app's own colours, the camera visible only in the square.
+    // Full camera (or no camera yet): dark, with white controls.
+    val solid = granted && view == ScanView.Cutout
+    val ground = if (solid) MaterialTheme.colorScheme.background else Color.Black
+    val ink = if (solid) MaterialTheme.colorScheme.onBackground else Color.White
+
+    Box(Modifier.fillMaxSize().background(ground)) {
         if (granted) {
             CameraPreview(paused = !scanning, torch = torch, onCode = ::found)
-            ScanFrame()
+            ScanFrame(cover = if (solid) ground else Color.Black.copy(alpha = 0.5f), corners = if (solid) MaterialTheme.colorScheme.primary else Color.White)
             Text(
                 "Point the camera at a QR code",
                 Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
-                color = Color.White.copy(alpha = 0.85f),
+                color = ink.copy(alpha = 0.85f),
                 fontSize = 14.sp,
             )
+            // The look around the scan square, remembered.
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 8.dp)) {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.Tune, "Scanner view", tint = ink) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    ScanView.entries.forEach { v ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(v.label, style = MaterialTheme.typography.bodyLarge)
+                                    Text(v.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            leadingIcon = { RadioButton(selected = view == v, onClick = null) },
+                            onClick = {
+                                view = v
+                                ScanView.save(context, v)
+                                menu = false
+                            },
+                        )
+                    }
+                }
+            }
         } else {
             NoCamera(
-                askedBefore = asked,
+                askedBefore = asked && !((context as? Activity)?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } ?: false),
                 onAllow = {
-                    if (asked) {
+                    val activity = context as? Activity
+                    val canAskAgain = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
+                    if (asked && !canAskAgain) {
                         // Denied for good: only the system settings can grant it now.
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                     } else {
@@ -137,11 +184,11 @@ fun ScanScreen(history: HistoryRepository, scanning: Boolean, onResult: (Shown) 
             Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            RoundButton(Icons.Rounded.Image, "Scan from a picture") {
+            RoundButton(Icons.Rounded.Image, "Scan from a picture", ink = ink) {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
             if (granted) {
-                RoundButton(if (torch) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, if (torch) "Turn torch off" else "Turn torch on", on = torch) {
+                RoundButton(if (torch) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, if (torch) "Turn torch off" else "Turn torch on", on = torch, ink = ink) {
                     torch = !torch
                 }
             }
@@ -166,7 +213,11 @@ private fun CameraPreview(paused: Boolean, torch: Boolean, onCode: (String) -> U
         val executor = Executors.newSingleThreadExecutor()
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
+        // CameraX starts asynchronously: if the tab is left before it's ready, don't bind it afterwards
+        // (the camera would stay on in the other tabs, its analyzer on a stopped thread).
+        var disposed = false
         future.addListener({
+            if (disposed) return@addListener
             val p = runCatching { future.get() }.getOrNull() ?: return@addListener
             provider = p
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
@@ -180,6 +231,7 @@ private fun CameraPreview(paused: Boolean, torch: Boolean, onCode: (String) -> U
             }
         }, ContextCompat.getMainExecutor(context))
         onDispose {
+            disposed = true
             provider?.unbindAll()
             camera = null
             executor.shutdown()
@@ -192,14 +244,14 @@ private fun CameraPreview(paused: Boolean, torch: Boolean, onCode: (String) -> U
     AndroidView({ previewView }, Modifier.fillMaxSize())
 }
 
-/** A dimmed screen with a clear square where the code goes, and soft corner marks. */
+/** [cover] around a clear square where the code goes (solid, or a dim over the camera), with soft corner marks. */
 @Composable
-private fun ScanFrame() {
+private fun ScanFrame(cover: Color, corners: Color) {
     Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val side = minOf(size.width, size.height) * 0.68f
         val topLeft = Offset((size.width - side) / 2, (size.height - side) / 2 - size.height * 0.04f)
         val r = 24.dp.toPx()
-        drawRect(Color.Black.copy(alpha = 0.5f))
+        drawRect(cover)
         drawRoundRect(Color.Transparent, topLeft, Size(side, side), CornerRadius(r), blendMode = BlendMode.Clear)
 
         val len = side * 0.16f
@@ -208,24 +260,24 @@ private fun ScanFrame() {
         val t = topLeft.y
         val rgt = l + side
         val btm = t + side
-        val corners = Path().apply {
+        val cornerMarks = Path().apply {
             moveTo(l, t + len); lineTo(l, t + r); quadraticTo(l, t, l + r, t); lineTo(l + len, t)
             moveTo(rgt - len, t); lineTo(rgt - r, t); quadraticTo(rgt, t, rgt, t + r); lineTo(rgt, t + len)
             moveTo(rgt, btm - len); lineTo(rgt, btm - r); quadraticTo(rgt, btm, rgt - r, btm); lineTo(rgt - len, btm)
             moveTo(l + len, btm); lineTo(l + r, btm); quadraticTo(l, btm, l, btm - r); lineTo(l, btm - len)
         }
-        drawPath(corners, Color.White, style = stroke)
+        drawPath(cornerMarks, corners, style = stroke)
     }
 }
 
 @Composable
-private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, on: Boolean = false, onClick: () -> Unit) {
+private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, on: Boolean = false, ink: Color = Color.White, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         modifier = Modifier.size(56.dp),
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (on) Color.White else Color.White.copy(alpha = 0.16f),
-            contentColor = if (on) Color.Black else Color.White,
+            containerColor = if (on) ink else ink.copy(alpha = 0.12f),
+            contentColor = if (on) (if (ink.luminance() > 0.5f) Color.Black else Color.White) else ink,
         ),
     ) {
         Icon(icon, description, Modifier.size(24.dp))

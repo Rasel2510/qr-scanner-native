@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -78,14 +81,15 @@ import com.ayesha.qr.data.QrType
 import com.ayesha.qr.qr.Correction
 import com.ayesha.qr.qr.QrCodes
 import com.ayesha.qr.qr.QrSize
+import com.ayesha.qr.ui.colors
 import com.ayesha.qr.ui.icon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Foregrounds = listOf(0xFF111113, 0xFF1F5EFF, 0xFF4338CA, 0xFF7E22CE, 0xFF0F766E, 0xFF15803D, 0xFFDC2626, 0xFFEA580C).map { Color(it) }
-private val Backgrounds = listOf(0xFFFFFFFF, 0xFFFFF8E7, 0xFFF1F5F9, 0xFFFFE53B, 0xFFE0F2FE, 0xFF111113).map { Color(it) }
+private val Foregrounds = listOf(0xFF1C1C30, 0xFF5B5BD6, 0xFF3F5FAF, 0xFF6550AE, 0xFFA8566F, 0xFF3F7E6A, 0xFF9A6A2E, 0xFF2F4858).map { Color(it) }
+private val Backgrounds = listOf(0xFFFFFFFF, 0xFFF5F5FA, 0xFFFBF3EA, 0xFFEEF4F1, 0xFFF6ECF0, 0xFF1C1C30).map { Color(it) }
 private val Securities = listOf("WPA" to "WPA/WPA2", "WEP" to "WEP", "nopass" to "None")
 
 /** Make a QR code: pick a type, fill it in, choose colours, size and error correction, save or share. */
@@ -152,6 +156,12 @@ fun CreateScreen(history: HistoryRepository) {
                     onClick = { type = t },
                     label = { Text(t.label) },
                     leadingIcon = { Icon(t.icon(), null, Modifier.size(18.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = t.colors().container,
+                        selectedLabelColor = t.colors().content,
+                        selectedLeadingIconColor = t.colors().content,
+                        iconColor = t.colors().content,
+                    ),
                 )
             }
         }
@@ -173,6 +183,7 @@ fun CreateScreen(history: HistoryRepository) {
                         password,
                         { password = it },
                         Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        shape = RoundedCornerShape(14.dp),
                         label = { Text("Password") },
                         singleLine = true,
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -200,7 +211,11 @@ fun CreateScreen(history: HistoryRepository) {
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Box(Modifier.padding(16.dp).size(220.dp), contentAlignment = Alignment.Center) {
+                // Grows and shrinks with the Size choice; square, and never wider than the screen allows
+                // (capping only the width made Large and XL the same width on a narrow phone).
+                val maxSide = (LocalConfiguration.current.screenWidthDp - 80).coerceAtLeast(120)
+                val side by animateDpAsState(minOf(size.previewDp, maxSide).dp, label = "qr size")
+                Box(Modifier.padding(16.dp).size(side), contentAlignment = Alignment.Center) {
                     val img = preview
                     if (content.isNotEmpty() && img != null) {
                         Image(img.asImageBitmap(), "QR code preview", Modifier.fillMaxSize())
@@ -237,6 +252,12 @@ fun CreateScreen(history: HistoryRepository) {
                 SegmentedButton(size == s, { size = s }, SegmentedButtonDefaults.itemShape(i, QrSize.entries.size)) { Text(s.label) }
             }
         }
+        Text(
+            "Saved and shared at ${size.px} × ${size.px} px",
+            Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(16.dp))
         Label("Error correction")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -301,6 +322,7 @@ private fun Field(
         value,
         onChange,
         Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        shape = RoundedCornerShape(14.dp),
         label = { Text(label) },
         placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder) }),
         singleLine = singleLine,
