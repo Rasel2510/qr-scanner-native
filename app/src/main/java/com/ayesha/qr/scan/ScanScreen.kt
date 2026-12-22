@@ -26,6 +26,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,17 +38,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.NoPhotography
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -61,6 +63,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -125,11 +128,11 @@ fun ScanScreen(history: HistoryRepository, scanning: Boolean, onResult: (Shown) 
     }
     var torch by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf(ScanView.load(context)) }
-    var menu by remember { mutableStateOf(false) }
 
     // Cutout only: a solid screen in the app's own colours, the camera visible only in the square.
     // Full camera (or no camera yet): dark, with white controls.
-    val solid = granted && view == ScanView.Cutout
+    // Without the camera too: the same cutout screen, the message inside the square.
+    val solid = !granted || view == ScanView.Cutout
     val ground = if (solid) MaterialTheme.colorScheme.background else Color.Black
     val ink = if (solid) MaterialTheme.colorScheme.onBackground else Color.White
 
@@ -137,35 +140,24 @@ fun ScanScreen(history: HistoryRepository, scanning: Boolean, onResult: (Shown) 
         if (granted) {
             CameraPreview(paused = !scanning, torch = torch, onCode = ::found)
             ScanFrame(cover = if (solid) ground else Color.Black.copy(alpha = 0.5f), corners = if (solid) MaterialTheme.colorScheme.primary else Color.White)
-            Text(
-                "Point the camera at a QR code",
-                Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
-                color = ink.copy(alpha = 0.85f),
-                fontSize = 14.sp,
-            )
-            // The look around the scan square, remembered.
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 8.dp)) {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.Tune, "Scanner view", tint = ink) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    ScanView.entries.forEach { v ->
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(v.label, style = MaterialTheme.typography.bodyLarge)
-                                    Text(v.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            leadingIcon = { RadioButton(selected = view == v, onClick = null) },
-                            onClick = {
-                                view = v
-                                ScanView.save(context, v)
-                                menu = false
-                            },
-                        )
-                    }
-                }
+            // One quiet icon: switches between the cutout and the full camera (it shows the other
+            // one), remembered. Nothing else on the screen but the frame and the two buttons below.
+            val next = if (view == ScanView.Cutout) ScanView.Full else ScanView.Cutout
+            IconButton(
+                onClick = {
+                    view = next
+                    ScanView.save(context, next)
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp),
+            ) {
+                Icon(
+                    if (next == ScanView.Full) Icons.Rounded.Fullscreen else Icons.Rounded.CropFree,
+                    if (next == ScanView.Full) "Show the full camera" else "Show only the scan square",
+                    tint = ink.copy(alpha = 0.7f),
+                )
             }
         } else {
+            ScanFrame(cover = ground, corners = MaterialTheme.colorScheme.primary)
             NoCamera(
                 askedBefore = asked && !((context as? Activity)?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } ?: false),
                 onAllow = {
@@ -286,19 +278,35 @@ private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, d
 
 @Composable
 private fun NoCamera(askedBefore: Boolean, onAllow: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Rounded.NoPhotography, null, Modifier.size(48.dp), tint = Color.White.copy(alpha = 0.7f))
-        Spacer(Modifier.height(16.dp))
-        Text("Camera access is needed to scan", color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (askedBefore) "Allow it in the app's settings, or scan from a picture below." else "Or scan a QR code from a picture below.",
-            color = Color.White.copy(alpha = 0.7f),
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onAllow) { Text(if (askedBefore) "Open settings" else "Allow camera") }
+    // Exactly where ScanFrame leaves its clear square, so the screen looks the same as when scanning.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val side = minOf(maxWidth, maxHeight) * 0.68f
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .offset(y = -maxHeight * 0.04f)
+                .size(side)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(Icons.Rounded.NoPhotography, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            Text("Camera access needed", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (askedBefore) "Allow it in settings, or scan a picture." else "Or scan a picture below.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(onClick = onAllow, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {
+                Text(if (askedBefore) "Open settings" else "Allow camera")
+            }
+        }
     }
 }
 

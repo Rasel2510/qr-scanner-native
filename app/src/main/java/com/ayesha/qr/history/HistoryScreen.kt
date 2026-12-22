@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ayesha.qr.data.HistoryItem
 import com.ayesha.qr.data.HistoryRepository
 import com.ayesha.qr.data.QrFormats
+import com.ayesha.qr.ui.ScreenHeader
 import com.ayesha.qr.ui.Shown
 import com.ayesha.qr.ui.TypeBadge
 import kotlinx.coroutines.launch
@@ -70,15 +74,25 @@ fun HistoryScreen(history: HistoryRepository, onOpen: (Shown) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("History", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        // The same header as the other tabs, so the title doesn't jump when switching.
+        ScreenHeader("History") {
             if (items.isNotEmpty()) {
                 IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, "Clear history") }
             }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        // Small pills, like the type chips on Create.
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Filters.forEachIndexed { i, label ->
-                SegmentedButton(filter == i, { filter = i }, SegmentedButtonDefaults.itemShape(i, Filters.size)) { Text(label) }
+                FilterChip(
+                    selected = filter == i,
+                    onClick = { filter = i },
+                    label = { Text(label) },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                )
             }
         }
 

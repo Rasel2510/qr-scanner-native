@@ -7,6 +7,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +38,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
@@ -61,6 +69,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
@@ -81,6 +90,7 @@ import com.ayesha.qr.data.QrType
 import com.ayesha.qr.qr.Correction
 import com.ayesha.qr.qr.QrCodes
 import com.ayesha.qr.qr.QrSize
+import com.ayesha.qr.ui.ScreenHeader
 import com.ayesha.qr.ui.colors
 import com.ayesha.qr.ui.icon
 import kotlinx.coroutines.Dispatchers
@@ -139,15 +149,17 @@ fun CreateScreen(history: HistoryRepository) {
     }
     val storage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) save() }
 
+    var customizing by rememberSaveable { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+    ScreenHeader("Create")
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
     ) {
-        Text("Create", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(16.dp))
 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QrType.entries.forEach { t ->
@@ -155,6 +167,7 @@ fun CreateScreen(history: HistoryRepository) {
                     selected = type == t,
                     onClick = { type = t },
                     label = { Text(t.label) },
+                    shape = CircleShape,
                     leadingIcon = { Icon(t.icon(), null, Modifier.size(18.dp)) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = t.colors().container,
@@ -230,7 +243,24 @@ fun CreateScreen(history: HistoryRepository) {
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
+        // Kept out of the way: the options slide down only when asked for.
+        val turn by animateFloatAsState(if (customizing) 180f else 0f, label = "chevron")
+        Surface(
+            onClick = { customizing = !customizing },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Palette, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Text("Customize", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(Icons.Rounded.KeyboardArrowDown, if (customizing) "Hide options" else "Show options", Modifier.rotate(turn))
+            }
+        }
+        AnimatedVisibility(customizing, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(Modifier.padding(top = 16.dp, start = 4.dp, end = 4.dp)) {
         Label("Color")
         Swatches(Foregrounds, fg) { fg = it }
         Spacer(Modifier.height(14.dp))
@@ -274,6 +304,8 @@ fun CreateScreen(history: HistoryRepository) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+            }
+        }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
@@ -306,6 +338,7 @@ fun CreateScreen(history: HistoryRepository) {
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
     }
 }
 
