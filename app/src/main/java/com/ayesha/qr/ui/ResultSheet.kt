@@ -145,8 +145,14 @@ fun ResultSheet(shown: Shown, onDismiss: () -> Unit) {
                 WifiDetails(wifi)
                 Spacer(Modifier.height(20.dp))
                 val addNetwork = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-                    // Saved: Android connects by itself. Cancelled: nothing to do.
-                    if (r.resultCode == Activity.RESULT_OK) Actions.toast(context, "Connecting to \"${wifi.ssid}\"…")
+                    // Saved: Android connects by itself. Some phones (vivo, Oppo…) close this screen
+                    // without showing it, or refuse the network: then join another way.
+                    val saved = r.resultCode == Activity.RESULT_OK && WifiConnect.savedIn(r.data)
+                    if (saved) {
+                        Actions.toast(context, "Connecting to \"${wifi.ssid}\"…")
+                    } else {
+                        Actions.toast(context, WifiConnect.afterDialog(context, wifi).text)
+                    }
                 }
                 Button(
                     onClick = {

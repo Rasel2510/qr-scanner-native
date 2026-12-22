@@ -42,6 +42,32 @@ object WifiConnect {
             .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(suggestion))
     }
 
+    /** Whether the "Save this network?" screen really saved it (it answers per network). */
+    fun savedIn(data: Intent?): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val codes = data?.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST) ?: return true
+        return codes.isNotEmpty() && codes.all {
+            it == Settings.ADD_WIFI_RESULT_SUCCESS || it == Settings.ADD_WIFI_RESULT_ALREADY_EXISTS
+        }
+    }
+
+    /**
+     * Android 11+, when the system screen didn't save the network: suggest it to Android (it then
+     * joins by itself once approved), copy the password and open Wi-Fi settings to pick it there.
+     */
+    fun afterDialog(context: Context, wifi: WifiInfo): Result.Message {
+        if (Build.VERSION.SDK_INT >= 29) {
+            runCatching {
+                suggestion(wifi)?.let { s ->
+                    context.applicationContext.getSystemService(WifiManager::class.java).addNetworkSuggestions(listOf(s))
+                }
+            }
+        }
+        if (!wifi.isOpen) Actions.copy(context, wifi.password, label = "Wi-Fi password")
+        openWifiSettings(context)
+        return Result.Message(if (wifi.isOpen) "Tap \"${wifi.ssid}\" to join." else "Password copied. Tap \"${wifi.ssid}\" and paste it.")
+    }
+
     @RequiresApi(29)
     private fun suggest(context: Context, wifi: WifiInfo): Result {
         val suggestion = suggestion(wifi) ?: return fallback(context, wifi)

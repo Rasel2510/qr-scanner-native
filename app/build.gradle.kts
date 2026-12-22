@@ -70,7 +70,9 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
+    // ZXing makes the codes; ML Kit (bundled, offline) reads them: much faster and surer on budget phones.
     implementation(libs.zxing.core)
+    implementation(libs.mlkit.barcode)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

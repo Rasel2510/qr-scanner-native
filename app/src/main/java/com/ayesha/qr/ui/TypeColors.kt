@@ -1,6 +1,5 @@
 package com.ayesha.qr.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -12,7 +11,7 @@ data class TypeColor(val container: Color, val content: Color)
 
 @Composable
 fun QrType.colors(): TypeColor {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDark.current
     val (hue, lightInk, darkInk) = when (this) {
         QrType.Url -> Triple(Color(0xFF5B7FD6), Color(0xFF3F5FAF), Color(0xFFA9BEF2))
         QrType.Text -> Triple(Color(0xFF8A72D1), Color(0xFF6550AE), Color(0xFFC7B9F2))

@@ -91,6 +91,7 @@ import com.ayesha.qr.qr.Correction
 import com.ayesha.qr.qr.QrCodes
 import com.ayesha.qr.qr.QrSize
 import com.ayesha.qr.ui.ScreenHeader
+import com.ayesha.qr.ui.ThemeButton
 import com.ayesha.qr.ui.colors
 import com.ayesha.qr.ui.icon
 import kotlinx.coroutines.Dispatchers
@@ -98,8 +99,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Foregrounds = listOf(0xFF1C1C30, 0xFF5B5BD6, 0xFF3F5FAF, 0xFF6550AE, 0xFFA8566F, 0xFF3F7E6A, 0xFF9A6A2E, 0xFF2F4858).map { Color(it) }
-private val Backgrounds = listOf(0xFFFFFFFF, 0xFFF5F5FA, 0xFFFBF3EA, 0xFFEEF4F1, 0xFFF6ECF0, 0xFF1C1C30).map { Color(it) }
+private val Foregrounds = listOf(0xFF26231F, 0xFF5B5BD6, 0xFF3F5FAF, 0xFF6550AE, 0xFFA8566F, 0xFF3F7E6A, 0xFF9A6A2E, 0xFF2F4858).map { Color(it) }
+private val Backgrounds = listOf(0xFFFFFFFF, 0xFFFAF6EC, 0xFFFBF3EA, 0xFFEEF4F1, 0xFFF6ECF0, 0xFF26231F).map { Color(it) }
 private val Securities = listOf("WPA" to "WPA/WPA2", "WEP" to "WEP", "nopass" to "None")
 
 /** Make a QR code: pick a type, fill it in, choose colours, size and error correction, save or share. */
@@ -152,7 +153,7 @@ fun CreateScreen(history: HistoryRepository) {
     var customizing by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-    ScreenHeader("Create")
+    ScreenHeader("Create") { ThemeButton() }
     Column(
         Modifier
             .fillMaxSize()
@@ -259,6 +260,15 @@ fun CreateScreen(history: HistoryRepository) {
                 Icon(Icons.Rounded.KeyboardArrowDown, if (customizing) "Hide options" else "Show options", Modifier.rotate(turn))
             }
         }
+        // Outside the collapsible part, so it's seen even with Customize closed.
+        if (ColorUtils.calculateContrast(fg, bg) < 3.0) {
+            Text(
+                "Low contrast: some scanners may not read it.",
+                Modifier.padding(top = 8.dp, start = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         AnimatedVisibility(customizing, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.padding(top = 16.dp, start = 4.dp, end = 4.dp)) {
         Label("Color")
@@ -266,22 +276,10 @@ fun CreateScreen(history: HistoryRepository) {
         Spacer(Modifier.height(14.dp))
         Label("Background")
         Swatches(Backgrounds, bg) { bg = it }
-        if (ColorUtils.calculateContrast(fg, bg) < 3.0) {
-            Text(
-                "Low contrast: some scanners may not read it.",
-                Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
 
         Spacer(Modifier.height(16.dp))
         Label("Size")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            QrSize.entries.forEachIndexed { i, s ->
-                SegmentedButton(size == s, { size = s }, SegmentedButtonDefaults.itemShape(i, QrSize.entries.size)) { Text(s.label) }
-            }
-        }
+        PillRow(QrSize.entries, size, { it.label }) { size = it }
         Text(
             "Saved and shared at ${size.px} × ${size.px} px",
             Modifier.padding(top = 6.dp),
@@ -290,13 +288,7 @@ fun CreateScreen(history: HistoryRepository) {
         )
         Spacer(Modifier.height(16.dp))
         Label("Error correction")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            Correction.entries.forEachIndexed { i, c ->
-                SegmentedButton(correction == c, { correction = c }, SegmentedButtonDefaults.itemShape(i, Correction.entries.size)) {
-                    Text(c.label.substringBefore(' '))
-                }
-            }
-        }
+        PillRow(Correction.entries, correction, { it.label.substringBefore(' ') }) { correction = it }
         Text(
             "Higher keeps the code readable even if part of it is damaged or covered.",
             Modifier.padding(top = 6.dp),
@@ -385,6 +377,25 @@ private fun Swatches(colors: List<Color>, selected: Int, onPick: (Int) -> Unit) 
             ) {
                 if (on) Icon(Icons.Rounded.Check, "Selected", Modifier.size(18.dp), tint = if (c.luminance() > 0.5f) Color.Black else Color.White)
             }
+        }
+    }
+}
+
+/** A row of small pills, one selected: the same look as the type chips and History's filters. */
+@Composable
+private fun <T> PillRow(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            FilterChip(
+                selected = o == selected,
+                onClick = { onPick(o) },
+                label = { Text(label(o)) },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
         }
     }
 }

@@ -52,6 +52,7 @@ import com.ayesha.qr.data.HistoryItem
 import com.ayesha.qr.data.HistoryRepository
 import com.ayesha.qr.data.QrFormats
 import com.ayesha.qr.ui.ScreenHeader
+import com.ayesha.qr.ui.ThemeButton
 import com.ayesha.qr.ui.Shown
 import com.ayesha.qr.ui.TypeBadge
 import kotlinx.coroutines.launch
@@ -76,6 +77,7 @@ fun HistoryScreen(history: HistoryRepository, onOpen: (Shown) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         // The same header as the other tabs, so the title doesn't jump when switching.
         ScreenHeader("History") {
+            ThemeButton()
             if (items.isNotEmpty()) {
                 IconButton(onClick = { confirmClear = true }) { Icon(Icons.Rounded.DeleteSweep, "Clear history") }
             }
